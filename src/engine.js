@@ -283,7 +283,7 @@ export function analyze(v) {
       // a card's "payment" wording on a bank account is only a transfer when it pays a card
       if (t.cardpay&&!isCard&&t.amt<0&&!CARDPAY_OUT.test(t.desc)&&!/thank/i.test(t.desc)) c='Other';
     }
-    t.cat=c||'Other';
+    c=c||'Other'; while (v.merged[c]) c=v.merged[c]; t.cat=c;
   }
   const last=Math.max(...tx.map(t=>t.d)), cover={}; for (const t of tx) { const c=cover[t.acct]||=[t.d,t.d]; c[0]=Math.min(c[0],t.d); c[1]=Math.max(c[1],t.d); }
   // fixed bills
@@ -293,7 +293,7 @@ export function analyze(v) {
     L.forEach(t=>t.bill=b.id); bills.push(b); return b; };
   for (const key in by) { const L=by[key]; if (v.fixed[key]===false) continue;
     const cat=L[L.length-1].cat, a=L.map(t=>-t.amt), ds=[...new Set(L.map(t=>t.d))], c=cadence(ds);
-    if (v.fixed[key]===true||ALWAYS_FIXED.has(cat)) { addBill(L,true); continue; }
+    if (v.fixed[key]===true||isFixedCat(v,cat)) { addBill(L,true); continue; }
     const pairs=a.slice(1).every((x,i)=>near(x,a[i],.35));
     const need=cat==='Subscriptions'?1:HABIT.has(cat)||(c&&c[3]<20)?4:(c&&c[3]>80)?2:3;
     if (L.length===1) { if (need===1) addBill(L,true); continue; }
@@ -341,4 +341,21 @@ export function analyze(v) {
   const def=[...months].reverse().find(m=>!M[m].partial)||months[months.length-1];
   return {tx,bills,months,M,def,cover,accounts:v.accounts};
 }
-export const emptyVault=name=>({v:1,name,accounts:[],files:[],tx:[],rules:{},txCat:{},fixed:{}});
+export const SECTIONS=['months','summary','bar','rest','changes','fixed'];
+const hash=s=>{let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}return 'h:'+(a>>>0).toString(36)+(b>>>0).toString(36)};
+export const signature=s=>s&&!s.startsWith('h:')?hash(s):s;
+// Fills in settings missing from older data. The name lives only in here, inside the encrypted data.
+export function normalize(v){ v.name||=''; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
+  v.layout=[...(v.layout||[]).filter(x=>SECTIONS.includes(x.id)),...SECTIONS.filter(id=>!(v.layout||[]).some(x=>x.id===id)).map(id=>({id,on:true}))];
+  for(const f of v.files) f.sig=signature(f.sig); return v; }
+export const emptyVault=(name='')=>normalize({v:1,name,accounts:[],files:[],tx:[],rules:{},txCat:{},fixed:{}});
+export const catList=v=>[...CATS.slice(0,-3),...v.custom,...CATS.slice(-3)].filter(c=>!v.merged[c]);
+export const isFixedCat=(v,c)=>v.fixedCats[c]??ALWAYS_FIXED.has(c);
+// Replaces only the words the person chose to hide.
+export function scrub(s,words){ s=String(s);
+  if(words.length) s=s.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')})(?![\\p{L}\\p{N}])`,'giu'),'[hidden]'); return s; }
+export function hideWords(v,words){ v.hide=[...new Set([...v.hide,...words.map(w=>w.toLowerCase())])];
+  for(const t of v.tx){ const d=scrub(t.desc,v.hide); if(d===t.desc) continue; const a=identify(t.desc).key,b=identify(d).key; t.desc=d; if(a!==b) for(const m of [v.rules,v.fixed]) if(a in m&&!(b in m)) m[b]=m[a]; }
+  const keys=new Set(v.tx.map(t=>identify(t.desc).key)); for(const m of [v.rules,v.fixed]) for(const k in m) if(!keys.has(k)&&scrub(k,v.hide)!==k) delete m[k];
+  for(const x of [...v.files,...v.accounts]) x.name=scrubFile(x.name,v.hide); }
+export const scrubFile=(s,words)=>scrub(s.replace(/_/g,' '),words);

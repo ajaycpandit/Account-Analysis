@@ -10,7 +10,8 @@
 ## Privacy design
 - The page's Content-Security-Policy sets `connect-src 'none'` and allows only the one built-in script, by hash.
 - Each person's data is one AES-256-GCM blob in IndexedDB. The key comes from their passphrase by PBKDF2-SHA-256, 600,000 rounds, and is never stored.
-- Visible without a passphrase: the names people chose, and roughly how much data they have.
+- A person's name is optional, stored only inside their encrypted data, and shown only after unlocking. It is never on the lock screen or readable in a backup. Visible without a passphrase: how many spaces exist and roughly how much data each has.
+- Unlocking tries the passphrase against every space in the browser, so each space needs a different one.
 - Not protected against: a weak passphrase, malware or a browser extension with access to the page, or someone altering the hosted HTML file.
 - Anyone using the same browser profile can delete another person's data, but not read it. Keep backups.
 
