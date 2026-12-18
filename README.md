@@ -2,6 +2,12 @@
 
 `where-it-went.html` is the whole app: one file, no server, no accounts, no outside requests.
 
+## GitHub Pages (phone home screen)
+Upload everything in `where-it-went-github-v6.zip` (unzipped, including the hidden `.nojekyll` file) to the root of a repository, then turn on Pages for it. Open the address on the phone and choose Add to Home Screen.
+- Only the empty app is in the repository. Never commit statements, backups or CSV exports to it.
+- On iPhone, add to the home screen first and add statements from the icon: it has its own storage, separate from Safari.
+- Every repository under your-name.github.io shares one browser storage area. Other pages there can't read your data without the passphrase, but they could delete it. Keep backups.
+
 ## Use it
 - **On one computer:** double-click the file.
 - **On several devices or phones:** host the file on any https static host. Only the empty app is hosted; statements never go there. Each browser keeps its own data. Move data with Files and privacy > Download encrypted backup, then Restore on the other device.

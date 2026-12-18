@@ -21,7 +21,7 @@ url='file:///home/claude/wiw/dist/where-it-went.html'
 def ok(n,c): print('ok  ' if c else 'FAIL',n)
 with sync_playwright() as p:
     b=p.chromium.launch(); ctx=b.new_context(viewport={'width':1280,'height':900},accept_downloads=True); g=ctx.new_page(); reqs=[];errs=[]
-    ctx.on('request',lambda r:reqs.append(r.url) if not r.url.startswith(('data:','blob:')) and 'where-it-went.html' not in r.url else None); g.on('pageerror',lambda e:errs.append(str(e))); g.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
+    ctx.on('request',lambda r:reqs.append(r.url) if not r.url.startswith(('data:','blob:')) and '/where-it-went' not in r.url else None); g.on('pageerror',lambda e:errs.append(str(e))); g.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
     g.goto(url); g.wait_for_selector('form'); g.screenshot(path='/tmp/w/gate.png')
     def create(n,pw):
         g.fill('[name=name]',n); g.fill('[name=p]',pw);g.fill('[name=p2]',pw);g.check('[type=checkbox]');g.click('text=Create space');g.wait_for_selector('.drop')
@@ -81,4 +81,6 @@ with sync_playwright() as p:
     N='text=went to a credit card'; say=g.inner_text('.say'); ok('card notice shows by default',g.locator(N).count()==1); g.screenshot(path='/tmp/w/note.png'); g.click('text=Hide this notice'); g.wait_for_timeout(400); ok('notice hides, totals same',g.locator(N).count()==0 and g.inner_text('.say')==say)
     g.click('header >> text=Lock'); g.fill('[name=p]','card notice phrase'); g.click('text=Unlock'); g.wait_for_selector('.months'); ok('stays hidden after lock',g.locator(N).count()==0)
     g.click('text=Customize'); ok('switch is off',not g.is_checked('[data-k=card]')); g.check('[data-k=card]'); g.wait_for_timeout(300); g.click('nav >> text=Month'); ok('switch brings it back',g.locator(N).count()==1)
+    import shutil; shutil.copy('/home/claude/wiw/dist/where-it-went.html','/tmp/w/where-it-went-v5.html'); g=ctx.new_page(); g.goto('file:///tmp/w/where-it-went-v5.html'); g.wait_for_selector('[data-f=unlock]'); ok('same data from a differently named file',True)
+    ok('lock screen: version, masked, nothing for a password manager','Version 6' in g.inner_text('body') and g.locator('input[type=password]').count()==0 and g.evaluate("getComputedStyle(document.querySelector('[name=p]')).webkitTextSecurity")=='disc'); g.fill('[name=p]','correct horse one'); g.screenshot(path='/tmp/w/v5.png'); g.click('text=Unlock'); g.wait_for_selector('.months'); ok('unlocks there',g.inner_text('.who')=='Asha K')
     ok('zero network requests: '+str(reqs),not [r for r in reqs if 'example.com' not in r]); ok('no page errors '+str(errs[:3]),not errs); b.close()
