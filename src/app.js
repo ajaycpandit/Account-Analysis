@@ -12,7 +12,7 @@ const recompute=()=>{A=S.data.tx.length?E.analyze(S.data):null;if(A&&(!S.m||!A.M
 async function commit(msg){recompute();render();if(S.demo){if(msg)toast(msg);return}
   try{await S.session.save(S.data);if(msg)toast(msg)}catch(e){toast(e.message==='conflict'?'Not saved: this space was changed in another tab. Lock this tab and unlock it again.':'Not saved: the browser refused to store the data. Download a backup from Files and privacy.')}}
 
-const VERSION=7;
+const VERSION=8;
 // Masked text fields, so browsers don't save the passphrase or suggest saved names on the lock screen.
 const PW=CSS.supports('-webkit-text-security','disc')?'type="text" class="pw" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"':'type="password" autocomplete="off"';
 // Saves without redrawing, so a click that lands right after typing is not lost.
@@ -97,7 +97,7 @@ function compareView(){const earlier=A.months.filter(m=>m<(S.cm||S.m));const mb=
   ${once.length&&Math.abs(onceSum)>=2000?`<p class="mute">Leaving out ${once.length===1?'the one-time purchase':`${once.length} one-time purchases`} (${$0(onceSum)}), you spent ${Math.abs(d-onceSum)<1000?'about the same':`${$0(Math.abs(d-onceSum))} ${d-onceSum>0?'more':'less'}`}.</p>`:''}</section>`:''}
   <section style="margin-top:40px;max-width:820px"><h2>Change by category</h2><p class="small mute" style="margin:2px 0 8px">${M} against ${esc(bs)}. Select a row to see each merchant matched.</p>
   ${c.groups.filter(g=>Math.abs(g.d)>=100||g.items.some(x=>x.kind!=='same')).map(g=>{const on=S.open.has('c'+g.id),w=Math.abs(g.d)/max*50,nm=g.id==='*fixed'?'Fixed expenses':lab(g.id);
-    return `<div class="row"><button class="dv" data-a="cgrp" data-g="${esc(g.id)}" aria-expanded="${on}"><span class="nm">${esc(nm)}</span><span class="track" aria-hidden="true"><i class="${g.d>0?'pos':'neg'}" style="width:${w}%"></i></span><span class="n ${Math.abs(g.d)<500?'':g.d>0?'up':'down'}">${sgn(g.d)}</span><span class="small mute">${$0(g.b)}, was ${$0(g.a)}</span></button>${on?matched(g,bsShort,short(mb,mb),bs):''}</div>`}).join('')}</section>`}
+    return `<div class="row ${on?'open':''}"><button class="dv" data-a="cgrp" data-g="${esc(g.id)}" aria-expanded="${on}"><span class="nm">${esc(nm)}</span><span class="track" aria-hidden="true"><i class="${g.d>0?'pos':'neg'}" style="width:${w}%"></i></span><span class="n ${Math.abs(g.d)<500?'':g.d>0?'up':'down'}">${sgn(g.d)}</span><span class="small mute">${$0(g.b)}, was ${$0(g.a)}</span></button>${on?matched(g,bsShort,short(mb,mb),bs):''}</div>`}).join('')}</section>`}
 function matched(g,bs,ms,bsl){const L=g.items.filter(x=>x.kind!=='same').sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),same=g.items.filter(x=>x.kind==='same');
   return `<div class="mt"><div class="mh small mute"><span>${g.id==='*fixed'?'Bill':'Merchant'}</span><span>${esc(bs)}</span><span>${esc(ms)}</span><span>Change</span></div>${L.map(x=>`<div class="mr"><span><b>${esc(x.name)}</b><small>${esc(explain(x,bsl))}</small></span><span class="n">${x.a?$2(x.a):'–'}</span><span class="n">${x.b?$2(x.b):'–'}</span><span class="n ${x.d>0?'up':'down'}">${sgn(x.d)}</span></div>`).join('')}${same.length?`<div class="mr mute"><span>${same.length} more about the same<small>${esc(same.slice(0,4).map(x=>x.name).join(', '))}${same.length>4?', …':''}</small></span><span class="n">${$2(same.reduce((s,x)=>s+x.a,0))}</span><span class="n">${$2(same.reduce((s,x)=>s+x.b,0))}</span><span class="n">${sgn(same.reduce((s,x)=>s+x.d,0))}</span></div>`:''}</div>`}
 const pickMonth=()=>'';
