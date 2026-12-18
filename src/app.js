@@ -12,7 +12,7 @@ const recompute=()=>{A=S.data.tx.length?E.analyze(S.data):null;if(A&&(!S.m||!A.M
 async function commit(msg){recompute();render();if(S.demo){if(msg)toast(msg);return}
   try{await S.session.save(S.data);if(msg)toast(msg)}catch(e){toast(e.message==='conflict'?'Not saved: this space was changed in another tab. Lock this tab and unlock it again.':'Not saved: the browser refused to store the data. Download a backup from Files and privacy.')}}
 
-const VERSION=6;
+const VERSION=7;
 // Masked text fields, so browsers don't save the passphrase or suggest saved names on the lock screen.
 const PW=CSS.supports('-webkit-text-security','disc')?'type="text" class="pw" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"':'type="password" autocomplete="off"';
 // Saves without redrawing, so a click that lands right after typing is not lost.
@@ -34,9 +34,9 @@ let idle;const poke=()=>{clearTimeout(idle);if(S.session)idle=setTimeout(()=>gat
 for(const e of ['pointerdown','keydown','scroll'])addEventListener(e,poke,{passive:true,capture:true});
 
 // ---------- views ----------
-function render(){if(!S.data)return;const tabs=[['month','Month'],['bills','Fixed expenses'],['tx','Transactions'],['custom','Customize'],['files','Files and privacy']];
+function render(){if(!S.data)return;const tabs=[['month','Month'],['compare','Compare'],['bills','Fixed expenses'],['tx','Transactions'],['custom','Customize'],['files','Files and privacy']];
   app.innerHTML=`<div class="wrap"><header class="top"><div class="who">${esc(S.demo?'Sample data':S.data.name||'Where it went')}</div><nav aria-label="Views">${tabs.map(([k,n])=>`<button data-a="view" data-v="${k}" ${S.view===k?'aria-current="page"':''}>${n}</button>`).join('')}</nav>${S.demo?'<button class="btn" data-a="gate">Leave sample</button>':'<button class="btn go" data-a="add">Add statements</button><button class="btn" data-a="gate">Lock</button>'}</header>
-  ${S.demo?'<div class="note small"><p>This household is invented. Changes you make here are not saved.</p></div>':''}<main>${S.view==='files'?files():S.view==='custom'?custom():!A?empty():S.view==='month'?month():S.view==='bills'?bills():txs()}</main></div>`;fit()}
+  ${S.demo?'<div class="note small"><p>This household is invented. Changes you make here are not saved.</p></div>':''}<main>${S.view==='files'?files():S.view==='custom'?custom():!A?empty():S.view==='month'?month():S.view==='compare'?compareView():S.view==='bills'?bills():txs()}</main></div>`;fit()}
 function fit(){const a=$('.mo[aria-pressed=true]'),w=$('.months');if(a&&w)w.scrollLeft=a.offsetLeft+a.offsetWidth-w.clientWidth+8;
   for(const b of document.querySelectorAll('.strip>button')){if(!b.dataset.h)b.dataset.h=b.innerHTML||' ';b.classList.remove('thin');b.innerHTML=b.dataset.h;if([...b.children].some(x=>x.scrollWidth>b.clientWidth-20||x.offsetWidth>b.clientWidth-20)){b.innerHTML='';b.classList.add('thin')}else if(!b.children.length)b.classList.add('thin')}}
 addEventListener('resize',fit);
@@ -53,7 +53,7 @@ function month(){const r=A.M[S.m],byCat=Object.entries(r.cats).sort((a,b)=>b[1]-
   ${r.unseenCard>0&&!S.data.noCardNote?`<div class="note"><p><b>${$0(r.unseenCard)} went to a credit card and isn't in these totals.</b> Add that card's statement to see what it bought.</p><button class="btn" data-a="hidecard">Hide this notice</button></div>`:''}`;
   const part={months:()=>`<div class="months" role="group" aria-label="Choose a month">${A.months.slice(-24).map(m=>{const x=A.M[m];return `<button class="mo" data-a="m" data-m="${m}" aria-pressed="${m===S.m}" title="${mname(m,1)}: fixed ${$0(x.fixed)}, everything else ${$0(x.flex)}"><span class="bars"><i style="height:${Math.max(0,x.flex)/peak*92}px"></i><i style="height:${Math.max(0,x.fixed)/peak*92}px"></i></span>${mname(m).slice(0,3)}${m.endsWith('-01')?' '+m.slice(2,4):''}${x.partial?'*':''}<span class="n">${$0(x.spent)}</span></button>`}).join('')}</div>${A.months.some(m=>A.M[m].partial)?'<p class="small mute">* Part of the month is missing from your files.</p>':''}`,
   summary:()=>`<h1 class="say">You spent ${$0(r.spent)} in ${mname(S.m)}. ${$0(r.fixed)} was fixed, ${$0(r.flex)} was everything else.</h1>
-  <p class="sub">${top?`Outside fixed expenses, most went to ${esc(lab(top[0]))} (${$0(top[1])}).`:''} ${r.prev.length&&rises&&rises[1]>=2000?`The biggest rise was ${esc(lab(rises[0]))}, ${$0(rises[1])} above your average for the ${r.prev.length===1?'month':r.prev.length+' months'} before.`:''} ${r.income?`${$0(r.income)} came in.`:''}</p>${notes}`,
+  <p class="sub">${top?`Outside fixed expenses, most went to ${esc(lab(top[0]))} (${$0(top[1])}).`:''} ${r.prev.length&&rises&&rises[1]>=2000?`The biggest rise was ${esc(lab(rises[0]))}, ${$0(rises[1])} above your average for the ${r.prev.length===1?'month':r.prev.length+' months'} before.`:''} ${r.income?`${$0(r.income)} came in.`:''}</p>${A.months[0]<S.m?`<p style="margin-top:10px"><button class="link" data-a="cmp" data-m="${S.m}">Compare ${mname(S.m)} with other months</button></p>`:''}${notes}`,
   bar:()=>`<div class="strip">${r.fixed>0?seg(r.fixed,'f','Fixed','data-a="view" data-v="bills"'):''}${pos.map(([c,v])=>seg(v,'x',lab(c),`data-a="cat" data-c="${esc(c)}"`)).join('')}</div>
   <div class="key"><span><i style="background:var(--fixed)"></i>Fixed expenses</span><span><i style="background:var(--flex)"></i>Everything else, by category</span>${r.moved?`<span>Left out: ${$0(r.moved)} in transfers and card payments</span>`:''}</div>`,
   rest:()=>`<section><h2>Where the rest went</h2><p class="small mute" style="margin:2px 0 12px">${r.prev.length?`The upright mark is your average for ${r.prev.map(m=>mname(m).slice(0,3)).join(', ')}.`:'Add earlier months to compare against your usual spending.'}</p>
@@ -64,6 +64,43 @@ function month(){const r=A.M[S.m],byCat=Object.entries(r.cats).sort((a,b)=>b[1]-
   const flush=()=>{if(!half.length)return;const i=half.indexOf('rest'),side=half.filter(x=>x!=='rest'),cols=i<0?side.map(x=>[x]):!side.length?[['rest']]:i===0?[['rest'],side]:[side,['rest']];out+=`<div class="cols ${cols.length===1?'one':''}">${cols.map(c=>`<div class="stack">${c.map(x=>part[x]()).join('')}</div>`).join('')}</div>`;half=[]};
   for(const x of on){if(['rest','changes','fixed'].includes(x))half.push(x);else{flush();out+=part[x]()}} flush();
   return out||'<h1 class="say">Every section is hidden.</h1><p><button class="btn go" data-a="view" data-v="custom">Choose sections</button></p>'}
+// ---------- compare ----------
+const short=(m,mb)=>mname(m).slice(0,3)+(m.slice(0,4)!==mb.slice(0,4)?' '+m.slice(2,4):'');
+function explain(x,bs){const rnd=v=>Math.round(v),about=v=>Math.abs(v-rnd(v))>.05?'about '+rnd(v):rnd(v);
+  if(x.kind==='first')return x.fixed?'New bill':x.bn===1?'One-time purchase':`New, ${rnd(x.bn)} purchases`;
+  if(x.kind==='back')return `None in ${bs}`; if(x.kind==='gone')return 'None this month'; if(x.kind==='same')return 'About the same';
+  if(!x.an||!x.bn)return 'Refunds changed the total';
+  const pa=x.a/x.an,pb=x.b/x.bn;
+  if(Math.abs(x.bn-x.an)<.5)return `${x.d>0?'Higher':'Lower'} amount: ${x.bn>1?'about '+$2(pb)+' each':$2(pb)}, was ${x.an>1.5?'about '+$2(pa)+' each':$2(pa)}`;
+  const parts=[`${rnd(x.bn)} ${x.bn<1.5?'purchase':'purchases'}, was ${about(x.an)}`];
+  if(Math.abs(x.price)>=Math.max(500,Math.abs(x.d)*.25))parts.push(`${$0(Math.abs(pb-pa))} ${pb>pa?'more':'less'} each on average`);
+  return parts.join('; ')}
+const sgn=d=>(d>=0?'+':'−')+$0(Math.abs(d));
+function compareView(){const earlier=A.months.filter(m=>m<(S.cm||S.m));const mb=S.cm&&A.M[S.cm]?S.cm:S.m;
+  if(!A.months.some(m=>m<mb))return `<h1 class="say" style="font-size:30px">Compare</h1><p class="sub">Add statements for an earlier month to compare ${mname(mb)} with it.</p>${pickMonth(mb)}`;
+  const prev=E.addMonths(mb,-1),yr=E.addMonths(mb,-12);let base=S.cb||'prev';
+  const want=base==='prev'?prev:base==='year'?yr:base; let res=base==='avg'?'avg':want;
+  if(res!=='avg'&&(!A.M[res]||res>=mb)){res=A.M[mb].prev.length?'avg':A.months.filter(m=>m<mb).pop();}
+  const c=E.compare(A,mb,res)||E.compare(A,mb,A.months.filter(m=>m<mb).pop());if(!c)return '';
+  const bs=res==='avg'?`your average for ${c.ms.map(m=>short(m,mb)).join(', ')}`:mname(c.ms[0],c.ms[0].slice(0,4)!==mb.slice(0,4)), bsShort=res==='avg'?'Usual':short(c.ms[0],mb);
+  const d=c.B.spent-c.A.spent, df=c.B.fixed-c.A.fixed, dx=c.B.flex-c.A.flex, M=mname(mb);
+  const drivers=c.items.filter(x=>x.kind!=='same').sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)).slice(0,3), cover=drivers.reduce((s,x)=>s+x.d,0);
+  const once=c.items.filter(x=>x.once), onceSum=once.reduce((s,x)=>s+x.d,0);
+  const head=Math.abs(d)<1000?`You spent about the same in ${M} as ${res==='avg'?'usual':'in '+bs}: ${$0(c.B.spent)}.`:`You spent ${$0(Math.abs(d))} ${d>0?'more':'less'} in ${M} than ${res==='avg'?'usual':'in '+bs}.`;
+  const max=Math.max(1,...c.groups.map(g=>Math.abs(g.d)));
+  const opt=(v,t)=>`<option value="${v}" ${base===v?'selected':''}>${t}</option>`;
+  return `<div class="filters" style="align-items:center"><label class="small" for="cm">Compare</label><select id="cm" data-i="cm">${[...A.months].reverse().filter(m=>A.months[0]<m).map(m=>`<option value="${m}" ${m===mb?'selected':''}>${mname(m,1)}${A.M[m].partial?' (incomplete)':''}</option>`).join('')}</select><label class="small" for="cb">with</label><select id="cb" data-i="cb">${A.M[prev]?opt('prev',mname(prev,1)):''}${A.M[mb].prev.length>1?opt('avg',`Average of ${A.M[mb].prev.length} months before`):''}${A.M[yr]?opt('year',`${mname(yr,1)} (a year earlier)`):''}${A.months.filter(m=>m<mb&&m!==prev&&m!==yr).reverse().map(m=>opt(m,mname(m,1))).join('')}</select></div>
+  <h1 class="say">${head}</h1>
+  <p class="sub">${Math.abs(d)>=1000?`Fixed expenses ${Math.abs(df)<500?'stayed about the same':`were ${sgn(df)}`}, everything else ${Math.abs(dx)<500?'stayed about the same':`was ${sgn(dx)}`}. `:''}${$0(c.B.spent)} against ${$0(c.A.spent)}.${Math.abs(c.B.income-c.A.income)>=5000?` Income was ${sgn(c.B.income-c.A.income)}.`:''}</p>
+  ${c.partial.length?`<div class="note"><p>Part of ${c.partial.map(m=>mname(m)).join(' and ')} is missing from your files, so some of this difference may just be missing transactions.</p></div>`:''}
+  ${drivers.length&&Math.abs(d)>=1000?`<section style="margin-top:28px"><h2>${Math.abs(cover)>=Math.abs(d)*.6&&Math.sign(cover)===Math.sign(d)?'What explains most of it':'The biggest changes'}</h2>${drivers.map(x=>`<div class="chg"><h3>${esc(x.name)} <span class="${x.d>0?'up':'down'}">${sgn(x.d)}</span></h3><p>${esc(explain(x,bs))}. ${esc(x.fixed?'Fixed expense':lab(x.cat))}.</p></div>`).join('')}
+  ${once.length&&Math.abs(onceSum)>=2000?`<p class="mute">Leaving out ${once.length===1?'the one-time purchase':`${once.length} one-time purchases`} (${$0(onceSum)}), you spent ${Math.abs(d-onceSum)<1000?'about the same':`${$0(Math.abs(d-onceSum))} ${d-onceSum>0?'more':'less'}`}.</p>`:''}</section>`:''}
+  <section style="margin-top:40px;max-width:820px"><h2>Change by category</h2><p class="small mute" style="margin:2px 0 8px">${M} against ${esc(bs)}. Select a row to see each merchant matched.</p>
+  ${c.groups.filter(g=>Math.abs(g.d)>=100||g.items.some(x=>x.kind!=='same')).map(g=>{const on=S.open.has('c'+g.id),w=Math.abs(g.d)/max*50,nm=g.id==='*fixed'?'Fixed expenses':lab(g.id);
+    return `<div class="row"><button class="dv" data-a="cgrp" data-g="${esc(g.id)}" aria-expanded="${on}"><span class="nm">${esc(nm)}</span><span class="track" aria-hidden="true"><i class="${g.d>0?'pos':'neg'}" style="width:${w}%"></i></span><span class="n ${Math.abs(g.d)<500?'':g.d>0?'up':'down'}">${sgn(g.d)}</span><span class="small mute">${$0(g.b)}, was ${$0(g.a)}</span></button>${on?matched(g,bsShort,short(mb,mb),bs):''}</div>`}).join('')}</section>`}
+function matched(g,bs,ms,bsl){const L=g.items.filter(x=>x.kind!=='same').sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),same=g.items.filter(x=>x.kind==='same');
+  return `<div class="mt"><div class="mh small mute"><span>${g.id==='*fixed'?'Bill':'Merchant'}</span><span>${esc(bs)}</span><span>${esc(ms)}</span><span>Change</span></div>${L.map(x=>`<div class="mr"><span><b>${esc(x.name)}</b><small>${esc(explain(x,bsl))}</small></span><span class="n">${x.a?$2(x.a):'–'}</span><span class="n">${x.b?$2(x.b):'–'}</span><span class="n ${x.d>0?'up':'down'}">${sgn(x.d)}</span></div>`).join('')}${same.length?`<div class="mr mute"><span>${same.length} more about the same<small>${esc(same.slice(0,4).map(x=>x.name).join(', '))}${same.length>4?', …':''}</small></span><span class="n">${$2(same.reduce((s,x)=>s+x.a,0))}</span><span class="n">${$2(same.reduce((s,x)=>s+x.b,0))}</span><span class="n">${sgn(same.reduce((s,x)=>s+x.d,0))}</span></div>`:''}</div>`}
+const pickMonth=()=>'';
 const SEC={months:'Month by month chart',summary:'Summary sentence',bar:'Spending bar',rest:'Where the rest went',changes:'What changed in fixed expenses',fixed:'Fixed expenses for the month'};
 function custom(){const d=S.data,L=d.layout,locked=[E.INCOME,E.TRANSFER,'Other'],gone=Object.keys(d.merged);
   return `<h1 class="say" style="font-size:30px">Customize</h1><section class="sec"><h2>Sections on the Month page</h2><p class="mute">Choose what shows and in what order.</p>${L.map((x,i)=>`<div class="fl"><label class="c" style="margin:0"><input type="checkbox" data-s="${x.id}" ${x.on?'checked':''}><span>${SEC[x.id]}</span></label><span class="pair"><button class="btn" data-a="mv" data-i2="${i}" data-d="-1" ${i?'':'disabled'} aria-label="Move ${SEC[x.id]} up">Up</button><button class="btn" data-a="mv" data-i2="${i}" data-d="1" ${i<L.length-1?'':'disabled'} aria-label="Move ${SEC[x.id]} down">Down</button></span></div>`).join('')}</section>
@@ -131,6 +168,8 @@ const today=()=>new Date().toLocaleDateString('en-CA');
 const acts={view:e=>{S.view=e.dataset.v;render();scrollTo(0,0)},m:e=>{S.m=e.dataset.m;S.open.clear();const x=$('.months').scrollLeft;render();$('.months').scrollLeft=x;$(`.mo[data-m="${S.m}"]`)?.focus()},
  cat:e=>{const c=e.dataset.c,strip=e.closest('.strip');if(S.open.has(c)&&!strip)S.open.delete(c);else S.open.add(c);render();const b=[...document.querySelectorAll('.rowb')].find(x=>x.dataset.c===c);b?.focus({preventScroll:!strip});if(strip)b?.scrollIntoView({block:'center'})},
  edit:e=>edit(e.dataset.id),more:()=>{S.limit+=300;render()},close:()=>dlg.close(),yes:()=>{const f=S.yes;dlg.close();f?.()},gate:()=>gate(),newperson:()=>gate('','new'),demo,
+ cmp:e=>{S.cm=e.dataset.m;S.view='compare';S.open.clear();render();scrollTo(0,0)},
+ cgrp:e=>{const k='c'+e.dataset.g;if(S.open.has(k))S.open.delete(k);else S.open.add(k);render();[...document.querySelectorAll('.dv')].find(x=>x.dataset.g===e.dataset.g)?.focus({preventScroll:true})},
  hidecard:()=>{S.data.noCardNote=true;commit('Notice hidden. Turn it back on under Customize.')},
  mv:e=>{const L=S.data.layout,i=+e.dataset.i2,j=i+ +e.dataset.d,id=L[i].id;[L[i],L[j]]=[L[j],L[i]];commit();const b=[...document.querySelectorAll('[data-a=mv]')].filter(x=>+x.dataset.i2===j);(b.find(x=>x.dataset.d===e.dataset.d&&!x.disabled)||b.find(x=>!x.disabled))?.focus()},
  rmcat:e=>{const c=e.dataset.c;show(`<form data-f="rmcat" data-c="${esc(c)}"><h2>Remove ${esc(lab(c))}?</h2><label class="f">Count its transactions in<select name="to">${cats().filter(x=>x!==c).map(x=>`<option value="${esc(x)}" ${x==='Other'?'selected':''}>${esc(lab(x))}</option>`).join('')}</select></label><div class="btns"><button class="btn go">Remove category</button><button type="button" class="btn" data-a="close">Cancel</button></div></form>`)},
@@ -143,7 +182,7 @@ const acts={view:e=>{S.view=e.dataset.v;render();scrollTo(0,0)},m:e=>{S.m=e.data
  wipe:()=>confirmBox('Delete this space?','This cannot be undone. Backups you downloaded are not affected.','Delete everything',async()=>{await V.remove(S.session.id);gate('Deleted from this browser.')})};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)acts[b.dataset.a]?.(b)});
 let qT;document.addEventListener('input',e=>{const d=e.target.dataset;if(d.i==='q'){S.q=e.target.value;clearTimeout(qT);qT=setTimeout(()=>{const p=e.target.selectionStart;render();const q=$('#q');q?.focus();q?.setSelectionRange(p,p)},200)}else if(d.p==='aname')S.queue[0].aname=e.target.value});
-document.addEventListener('change',e=>{const d=e.target.dataset,v=e.target.value,f=S.queue?.[0];if(d.i&&d.i!=='q'){S[d.i]=v;render()}
+document.addEventListener('change',e=>{const d=e.target.dataset,v=e.target.value,f=S.queue?.[0];if(d.i&&d.i!=='q'){S[d.i]=v;if(d.i==='cm'||d.i==='cb')S.open.clear();render();$('#'+d.i)?.focus()}
  if(d.k==='card'){S.data.noCardNote=!e.target.checked;commit();$('[data-k=card]')?.focus()}
  if(d.s){S.data.layout.find(x=>x.id===d.s).on=e.target.checked;commit().then(()=>0);document.querySelector(`[data-s="${d.s}"]`)?.focus()}
  if(d.x){S.data.fixedCats[d.x]=e.target.checked;commit();[...document.querySelectorAll('[data-x]')].find(x=>x.dataset.x===d.x)?.focus()}

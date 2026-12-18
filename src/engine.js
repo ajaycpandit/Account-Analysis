@@ -341,6 +341,22 @@ export function analyze(v) {
   const def=[...months].reverse().find(m=>!M[m].partial)||months[months.length-1];
   return {tx,bills,months,M,def,cover,accounts:v.accounts};
 }
+// Month comparison. Each merchant (or fixed bill) is matched between the two periods.
+// base is a month, or 'avg' for the average of the full months before mb.
+const gk=t=>t.bill?'b:'+t.bill:'m:'+t.key;
+export function compare(A,mb,base){ const r=A.M[mb]; if(!r) return null;
+  const ms=(base==='avg'?r.prev:[base]).filter(m=>A.M[m]&&m!==mb); if(!ms.length) return null;
+  const collect=list=>{ const g={}; for(const m of list) for(const t of A.M[m].tx){ if(t.cat===TRANSFER||t.cat===INCOME) continue;
+      const x=g[gk(t)]||={name:t.name,cat:t.cat,fixed:!!t.bill,sum:0,n:0,tx:[]}; x.sum-=t.amt; if(t.amt<0) x.n++; x.cat=t.cat; x.tx.push(t); }
+    for(const x of Object.values(g)){ x.sum/=list.length; x.n/=list.length; } return g; };
+  const a=collect(ms), b=collect([mb]), before=new Set(A.tx.filter(t=>t.month<mb).map(gk));
+  const items=[...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>{ const x=a[k]||{sum:0,n:0}, y=b[k]||{sum:0,n:0}, ref=b[k]||a[k], d=y.sum-x.sum;
+    const kind=!a[k]?(before.has(k)?'back':'first'):!b[k]?'gone':Math.abs(d)<Math.max(100,Math.abs(x.sum)*.03)?'same':'changed';
+    let freq=0,price=0; if(kind==='changed'&&x.n>0&&y.n>0){ freq=(y.n-x.n)*x.sum/x.n; price=d-freq; }
+    return {k,name:ref.name,cat:ref.cat,fixed:ref.fixed,a:x.sum,an:x.n,b:y.sum,bn:y.n,d,kind,freq,price,once:kind==='first'&&!ref.fixed&&y.n===1,tx:y.tx||[]}; });
+  const groups={}; for(const it of items){ const g=groups[it.fixed?'*fixed':it.cat]||={id:it.fixed?'*fixed':it.cat,a:0,b:0,d:0,items:[]}; g.a+=it.a; g.b+=it.b; g.d+=it.d; g.items.push(it); }
+  const avgOf=f=>ms.reduce((s,m)=>s+A.M[m][f],0)/ms.length, side=f=>({spent:f('spent'),fixed:f('fixed'),flex:f('flex'),income:f('income')});
+  return {mb,ms,items,groups:Object.values(groups).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),A:side(avgOf),B:side(f=>r[f]),partial:[mb,...ms].filter(m=>A.M[m].partial)}; }
 export const SECTIONS=['months','summary','bar','rest','changes','fixed'];
 const hash=s=>{let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}return 'h:'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 export const signature=s=>s&&!s.startsWith('h:')?hash(s):s;

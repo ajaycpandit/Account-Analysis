@@ -8,12 +8,11 @@ const IMG='';const cspFor=IMG=>`default-src 'none'; script-src 'sha256-${hash}';
 const page=(extraCsp,head,extraImg='')=>`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${cspFor(extraImg)}${extraCsp}"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta name="theme-color" content="#EDF1F6" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#131C2B" media="(prefers-color-scheme: dark)"><title>Where it went</title>${head}<style>${css}</style></head>
 <body><div id="app"></div><dialog id="dlg" aria-label="Details"></dialog><div id="toast" role="status"></div><input id="files" type="file" multiple accept=".csv,.ofx,.qfx,.txt,.tsv,.pdf" hidden><input id="bk" type="file" accept=".json" hidden><script>${js}</script></body></html>`;
-fs.rmSync('dist',{recursive:true,force:true});fs.mkdirSync('dist/site',{recursive:true});
-// For opening from your computer: one file, nothing else to fetch.
+fs.rmSync('dist',{recursive:true,force:true});fs.mkdirSync('dist',{recursive:true});
+// For opening from your computer: one file, nothing else to fetch. Not committed.
 fs.writeFileSync('dist/where-it-went.html',page('','<link rel="icon" href="data:,">'));
-// For GitHub Pages: adds the home screen icon and full-screen mode.
-fs.writeFileSync('dist/site/index.html',page("; manifest-src 'self'",'<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Where it went"><meta name="apple-mobile-web-app-status-bar-style" content="default">'," 'self'"));
-fs.writeFileSync('dist/site/manifest.webmanifest',JSON.stringify({name:'Where it went',short_name:'Where it went',id:'./',start_url:'./',scope:'./',display:'standalone',background_color:'#EDF1F6',theme_color:'#16233B',icons:[{src:'icon-192.png',sizes:'192x192',type:'image/png'},{src:'icon-512.png',sizes:'512x512',type:'image/png'},{src:'icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]},null,1));
-for(const f of fs.readdirSync('icons'))fs.copyFileSync('icons/'+f,'dist/site/'+f);
-fs.writeFileSync('dist/site/.nojekyll','');
+// The GitHub Pages site is the repository root: index.html, the manifest, and the icons folder.
+fs.writeFileSync('index.html',page("; manifest-src 'self'",'<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Where it went"><meta name="apple-mobile-web-app-status-bar-style" content="default">'," 'self'"));
+fs.writeFileSync('manifest.webmanifest',JSON.stringify({name:'Where it went',short_name:'Where it went',id:'./',start_url:'./',scope:'./',display:'standalone',background_color:'#EDF1F6',theme_color:'#16233B',icons:[{src:'icons/icon-192.png',sizes:'192x192',type:'image/png'},{src:'icons/icon-512.png',sizes:'512x512',type:'image/png'},{src:'icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]},null,1));
+fs.writeFileSync('.nojekyll','');
 console.log((fs.statSync('dist/where-it-went.html').size/1e6).toFixed(2)+' MB');

@@ -2,9 +2,14 @@
 
 `where-it-went.html` is the whole app: one file, no server, no accounts, no outside requests.
 
-## GitHub Pages (phone home screen)
-Upload everything in `where-it-went-github-v6.zip` (unzipped, including the hidden `.nojekyll` file) to the root of a repository, then turn on Pages for it. Open the address on the phone and choose Add to Home Screen.
-- Only the empty app is in the repository. Never commit statements, backups or CSV exports to it.
+## Repository layout
+This folder is the whole repository, source and site together. GitHub Pages serves the root:
+- `index.html` is the app. It is built by `npm run build`, so don't edit it by hand.
+- `manifest.webmanifest` and `icons/` give the home screen icon and full-screen mode. `.nojekyll` makes GitHub serve the files as they are.
+- `src/`, `test/` and `build.mjs` are the source. `dist/` and `node_modules/` are not committed.
+
+Turn on Pages for the main branch, root folder. Open the address on the phone and choose Add to Home Screen.
+- Never commit statements, backups or CSV exports. The repository must be public on a free plan.
 - On iPhone, add to the home screen first and add statements from the icon: it has its own storage, separate from Safari.
 - Every repository under your-name.github.io shares one browser storage area. Other pages there can't read your data without the passphrase, but they could delete it. Keep backups.
 
@@ -24,6 +29,6 @@ Upload everything in `where-it-went-github-v6.zip` (unzipped, including the hidd
 ## Rebuild
     npm ci
     npm test
-    npm run build      # writes dist/where-it-went.html
+    npm run build      # writes index.html (the site) and dist/where-it-went.html (for opening from disk)
 
 `test/browser.py` is the end-to-end test (Python, Playwright, reportlab); its paths assume /home/claude/wiw.
