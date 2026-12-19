@@ -319,8 +319,8 @@ export function analyze(v) {
   const gaps=m=>{ const s=monthStart(m),e=monthEnd(m),o=[]; for (const a of v.accounts) { const c=cover[a.id]; if (!c) continue;
       if (c[1]>=s&&c[1]<e-8) o.push({a,until:dstr(c[1])}); else if (c[1]<s&&c[1]>=s-40) o.push({a,none:true}); if (c[0]<=e&&c[0]>s+8) o.push({a,from:dstr(c[0])}); } return o; };
   const M={};
-  for (const m of months) { const T=tx.filter(t=>t.month===m), r={m,tx:T,income:0,fixed:0,flex:0,moved:0,cats:{},gaps:gaps(m)}; let cardOut=0;
-    for (const t of T) { if (t.cat===INCOME) r.income+=t.amt; else if (t.cat===TRANSFER) { if (t.amt<0) { r.moved-=t.amt; if (t.cardpay&&acct[t.acct].type!=='card') cardOut-=t.amt; } } else if (t.bill) r.fixed-=t.amt; else { r.flex-=t.amt; r.cats[t.cat]=(r.cats[t.cat]||0)-t.amt; } }
+  for (const m of months) { const T=tx.filter(t=>t.month===m), r={m,tx:T,income:0,fixed:0,flex:0,moved:0,saved:0,cats:{},gaps:gaps(m)}; let cardOut=0;
+    for (const t of T) { if (t.cat===INCOME) r.income+=t.amt; else if (t.cat===TRANSFER) { if (t.amt<0) { r.moved-=t.amt; if (t.cardpay&&acct[t.acct].type!=='card') cardOut-=t.amt; else if (!t.cardpay&&acct[t.acct].type!=='card') r.saved-=t.amt; } } else if (t.bill) r.fixed-=t.amt; else { r.flex-=t.amt; r.cats[t.cat]=(r.cats[t.cat]||0)-t.amt; } }
     r.spent=r.fixed+r.flex; r.partial=r.gaps.length>0;
     const cardCovers=v.accounts.some(a=>a.type==='card'&&cover[a.id]&&cover[a.id][0]<=monthEnd(m)&&cover[a.id][1]>=monthStart(m)-31);
     r.unseenCard=cardCovers?0:cardOut; M[m]=r; }
