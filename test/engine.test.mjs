@@ -43,3 +43,8 @@ T('hand-added purchases: counted, then replaced by the statement',()=>{const v=E
  imp(v,'a','bank','Date,Description,Amount\n12/05/2026,LUCIA TRATTORIA,-42.50\n12/06/2026,OTHER,-20.00\n');assert.equal(E.reconcile(v),1);A=E.analyze(v);
  assert.equal(v.tx.filter(t=>t.acct==='manual').length,1);assert.equal(A.tx.find(t=>t.desc==='LUCIA TRATTORIA').cat,'Dining');assert.equal(A.M['2026-12'].flex,4250+2000+2000);
  E.removeFile(v,'f0');assert(v.accounts.some(a=>a.id==='manual'))});
+T('more views: trends, habits, needs, calendar',()=>{const v=E.emptyVault();imp(v,'a','bank',s.bank);imp(v,'b','card',s.card);const A=E.analyze(v);
+ const t=E.trends(A);assert.equal(t.ms.length,8);console.log('     trends:',t.notes.map(n=>n.type+' '+n.c).join('; '));assert(t.notes.some(n=>n.type==='rising'&&n.c==='Dining'));
+ const h=E.habits(A);console.log('     habits:',h.list.map(x=>x.name+' '+Math.round(x.year/100)).join('; '));assert(h.list.every(x=>!['Groceries','Transport'].includes(x.cat)));assert(h.list.some(x=>x.name==='Starbucks'));
+ const n=E.needsSplit(A,v);assert.equal(n.n,8);assert.equal(Math.round(n.avg.need/100),3538);v.needs['Dining']=true;assert(E.needsSplit(A,v).avg.need>n.avg.need);
+ const c=E.calendar(A,'2026-11');assert.equal(c.first,0);assert.deepEqual(Object.keys(c.pay).map(Number),[5,20]);assert.equal(c.win.length,2);assert.equal(Math.round(c.early/100),2860);assert.equal(c.top[0].d,1)});

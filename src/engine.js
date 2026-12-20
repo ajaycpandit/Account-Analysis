@@ -388,15 +388,49 @@ export function plan(A,today){ const m=today.slice(0,7), s=monthStart(m), e=mont
   return {m,today,daysLeft:Math.max(1,e-td+1),inA:r?r.income:0,inE:exp.filter(x=>x.kind==='in').reduce((x,y)=>x+y.amt,0),
     fxA:r?r.fixed:0,fxE:-exp.filter(x=>x.kind==='bill').reduce((x,y)=>x+y.amt,0),flex:r?r.flex:0,exp,
     hist:full.map(x=>({m:x,left:A.M[x].income-A.M[x].spent,flex:A.M[x].flex})),latest}; }
+// ---------- more views ----------
+const spendTx=t=>t.cat!==TRANSFER&&t.cat!==INCOME;
+// Category by month, each compared with its own average over the months shown.
+export function trends(A,n=8){ const ms=A.months.slice(-n), rows={}; for(const m of ms){ for(const [c,x] of Object.entries(A.M[m].cats)) (rows[c]||=Object.fromEntries(ms.map(k=>[k,0])))[c===c?m:m]+=x; }
+  const list=Object.entries(rows).map(([c,v])=>({c,v:ms.map(m=>v[m]),tot:ms.reduce((s,m)=>s+v[m],0)})).filter(r=>r.tot>0).sort((a,b)=>b.tot-a.tot);
+  list.push({c:'*fixed',v:ms.map(m=>A.M[m].fixed),tot:0}); for(const r of list) r.avg=r.v.reduce((s,x)=>s+x,0)/ms.length;
+  const full=ms.map((m,i)=>[m,i]).filter(([m])=>!A.M[m].partial), notes=[];
+  if(full.length>=2){ const [lm,li]=full[full.length-1];
+    for(const r of list){ if(r.c==='*fixed') continue; let k=0; for(let j=full.length-1;j>0&&r.v[full[j][1]]>r.v[full[j-1][1]];j--) k++;
+      const x=r.v[li], others=full.filter(f=>f[1]!==li).map(f=>r.v[f[1]]), base=others.reduce((s,y)=>s+y,0)/Math.max(1,others.length);
+      if(k>=3) notes.push({c:r.c,type:'rising',k,from:r.v[full[full.length-1-k][1]],to:x,m:lm,sev:x-r.v[full[full.length-1-k][1]]});
+      else if(x>=base*1.5&&x-base>=10000) notes.push({c:r.c,type:'jump',x,base,m:lm,sev:x-base});
+      else if(x<=base*.7&&base-x>=5000) notes.push({c:r.c,type:'drop',x,base,m:lm,sev:base-x}); }
+    const f=list[list.length-1], d=f.v[li]-f.v[full[0][1]]; if(Math.abs(d)>=5000) notes.push({c:'*fixed',type:'fixed',d,from:full[0][0],m:lm,sev:Math.abs(d)*.5}); }
+  return {ms,rows:list,notes:notes.sort((a,b)=>b.sev-a.sev).slice(0,4)}; }
+// Small purchases you choose each time, repeated at the same places.
+const ESSENTIAL=new Set(['Groceries','Transport','Housing','Utilities','Phone & internet','Insurance','Loan payments','Health','Childcare & school','Taxes','Fees & interest','Cash',PEOPLE]);
+export function habits(A){ const ms=A.months.filter(m=>!A.M[m].partial); const span=Math.max(1,ms.length), by={};
+  for(const t of A.tx) if(t.amt<0&&!t.bill&&spendTx(t)&&!ESSENTIAL.has(t.cat)&&ms.includes(t.month)&&-t.amt<15000) (by[t.key]||=[]).push(t);
+  const L=Object.values(by).filter(x=>x.length>=4&&new Set(x.map(t=>t.month)).size>=2&&x.reduce((s,t)=>s-t.amt,0)/x.length<=5000).map(x=>{ const tot=x.reduce((s,t)=>s-t.amt,0); return {name:x[0].name,cat:x[x.length-1].cat,n:x.length,perMonth:x.length/span,avg:tot/x.length,year:tot/span*12}; }).sort((a,b)=>b.year-a.year).slice(0,6);
+  return {span,list:L,skip:L.slice(0,4).reduce((s,h)=>s+h.avg*12,0)}; }
+export function needsSplit(A,v,n=8){ const ms=A.months.slice(-n);
+  const rows=ms.map(m=>{ let need=0,want=0; for(const t of A.M[m].tx) if(spendTx(t)) (isNeed(v,t.cat)?need-=t.amt:want-=t.amt); return {m,need,want,income:A.M[m].income,saved:A.M[m].saved,partial:A.M[m].partial}; });
+  const full=rows.filter(r=>!r.partial&&r.income>0), av=k=>full.length?full.reduce((s,r)=>s+r[k],0)/full.length:0;
+  return {rows,avg:{need:av('need'),want:av('want'),income:av('income'),saved:av('saved')},n:full.length}; }
+export function calendar(A,m){ const r=A.M[m], days={}, bills={}, pay={};
+  for(const t of r.tx){ const d=+t.date.slice(8); if(spendTx(t)){ days[d]=(days[d]||0)-t.amt; if(t.bill) (bills[d]||=[]).push(t.name); } else if(t.cat===INCOME&&t.amt>=50000) pay[d]=(pay[d]||0)+t.amt; }
+  const end=+dstr(monthEnd(m)).slice(8), pd=Object.keys(pay).map(Number).sort((a,b)=>a-b), win=[];
+  for(let i=0;i<pd.length;i++){ const a=pd[i], b=(pd[i+1]||end+1)-1; let out=0,inn=0; const bl=[]; for(const t of r.tx){ const d=+t.date.slice(8); if(d<a||d>b) continue; if(spendTx(t)){ out-=t.amt; if(t.bill) bl.push({name:t.name,amt:-t.amt}); } else if(t.cat===INCOME) inn+=t.amt; } win.push({a,b,inn,out,bills:bl.sort((x,y)=>y.amt-x.amt)}); }
+  const first=(new Date(Date.UTC(+m.slice(0,4),+m.slice(5)-1,1))).getUTCDay(), early=Object.entries(bills).filter(([d])=>d<=15).flatMap(([d])=>r.tx.filter(t=>t.bill&&+t.date.slice(8)===+d)).reduce((s,t)=>s-t.amt,0), late=r.fixed-early;
+  const top=Object.entries(days).map(([d,x])=>({d:+d,x,why:r.tx.filter(t=>+t.date.slice(8)===+d&&spendTx(t)).sort((p,q)=>p.amt-q.amt)[0].name})).sort((a,b)=>b.x-a.x).slice(0,3);
+  return {m,days,bills,pay,end,first,win,early,late,top,partial:r.partial}; }
 export const SECTIONS=['months','summary','bar','rest','changes','fixed'];
 const hash=s=>{let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}return 'h:'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 export const signature=s=>s&&!s.startsWith('h:')?hash(s):s;
 // Fills in settings missing from older data. The name lives only in here, inside the encrypted data.
-export function normalize(v){ v.name||=''; v.plan||={save:0}; v.views||={hide:[],first:'month'}; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
+export function normalize(v){ v.name||=''; v.plan||={save:0}; v.needs||={}; v.views||={hide:[],first:'month'}; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
   v.layout=[...(v.layout||[]).filter(x=>SECTIONS.includes(x.id)),...SECTIONS.filter(id=>!(v.layout||[]).some(x=>x.id===id)).map(id=>({id,on:true}))];
   for(const f of v.files) f.sig=signature(f.sig); return v; }
 export const emptyVault=(name='')=>normalize({v:1,name,accounts:[],files:[],tx:[],rules:{},txCat:{},fixed:{}});
 export const catList=v=>[...CATS.slice(0,-3),...v.custom,...CATS.slice(-3)].filter(c=>!v.merged[c]);
+const NEEDS=new Set(['Housing','Utilities','Phone & internet','Insurance','Loan payments','Childcare & school','Groceries','Transport','Health']);
+export const isNeed=(v,c)=>v.needs[c]??NEEDS.has(c);
 export const isFixedCat=(v,c)=>v.fixedCats[c]??ALWAYS_FIXED.has(c);
 // Replaces only the words the person chose to hide.
 export function scrub(s,words){ s=String(s);
