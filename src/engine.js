@@ -258,7 +258,7 @@ export function merge(vault, acct, list, file) {
 }
 export function removeFile(vault, id) {
   vault.tx=vault.tx.filter(t=>{ t.src=t.src.filter(s=>s!==id); return t.src.length; });
-  vault.files=vault.files.filter(f=>f.id!==id); const used=new Set(vault.files.map(f=>f.acct)); vault.accounts=vault.accounts.filter(a=>used.has(a.id));
+  vault.files=vault.files.filter(f=>f.id!==id); const used=new Set(vault.files.map(f=>f.acct)); vault.accounts=vault.accounts.filter(a=>used.has(a.id)||a.type==='cash');
 }
 
 // ---------- analysis ----------
@@ -316,7 +316,7 @@ export function analyze(v) {
   bills.sort((x,y)=>y.monthly-x.monthly);
   // months
   const months=[]; if (tx.length) for (let m=tx[0].month;m<=tx[tx.length-1].month;m=addMonths(m,1)) months.push(m);
-  const gaps=m=>{ const s=monthStart(m),e=monthEnd(m),o=[]; for (const a of v.accounts) { const c=cover[a.id]; if (!c) continue;
+  const gaps=m=>{ const s=monthStart(m),e=monthEnd(m),o=[]; for (const a of v.accounts) { const c=cover[a.id]; if (!c||a.type==='cash') continue;
       if (c[1]>=s&&c[1]<e-8) o.push({a,until:dstr(c[1])}); else if (c[1]<s&&c[1]>=s-40) o.push({a,none:true}); if (c[0]<=e&&c[0]>s+8) o.push({a,from:dstr(c[0])}); } return o; };
   const M={};
   for (const m of months) { const T=tx.filter(t=>t.month===m), r={m,tx:T,income:0,fixed:0,flex:0,moved:0,saved:0,cats:{},gaps:gaps(m)}; let cardOut=0;
@@ -357,11 +357,42 @@ export function compare(A,mb,base){ const r=A.M[mb]; if(!r) return null;
   const groups={}; for(const it of items){ const g=groups[it.fixed?'*fixed':it.cat]||={id:it.fixed?'*fixed':it.cat,a:0,b:0,d:0,items:[]}; g.a+=it.a; g.b+=it.b; g.d+=it.d; g.items.push(it); }
   const avgOf=f=>ms.reduce((s,m)=>s+A.M[m][f],0)/ms.length, side=f=>({spent:f('spent'),fixed:f('fixed'),flex:f('flex'),income:f('income')});
   return {mb,ms,items,groups:Object.values(groups).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),A:side(avgOf),B:side(f=>r[f]),partial:[mb,...ms].filter(m=>A.M[m].partial)}; }
+// ---------- purchases added by hand ----------
+export const MANUAL={id:'manual',name:'Added by hand',type:'cash'};
+export function addManual(v,{date,amt,desc,cash,cat}){ if(!v.accounts.some(a=>a.id==='manual')) v.accounts.push({...MANUAL});
+  const id='manual|'+(globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)); const t={id,acct:'manual',date,amt,desc:desc||'Purchase',src:['manual']}; if(cash) t.cash=true;
+  v.tx.push(t); if(cat) v.txCat[id]=cat; return id; }
+// A hand-added purchase is replaced when a statement shows the same amount from 1 day before to 10 days after it.
+export function reconcile(v){ const real=v.tx.filter(t=>t.acct!=='manual'), used=new Set(); let n=0;
+  v.tx=v.tx.filter(t=>{ if(t.acct!=='manual'||t.cash) return true; const d=dnum(t.date);
+    const h=real.find(x=>!used.has(x.id)&&x.amt===t.amt&&dnum(x.date)>=d-1&&dnum(x.date)<=d+10); if(!h) return true;
+    used.add(h.id); if(v.txCat[t.id]&&!v.txCat[h.id]&&!v.rules[identify(h.desc).key]) v.txCat[h.id]=v.txCat[t.id]; delete v.txCat[t.id]; n++; return false; });
+  return n; }
+// ---------- plan for the current month: what has happened plus what is expected ----------
+export function plan(A,today){ const m=today.slice(0,7), s=monthStart(m), e=monthEnd(m), td=dnum(today), r=A.M[m], exp=[];
+  const before=A.months.filter(x=>x<m), recent=before.slice(-3);
+  // paychecks and other income seen in at least 2 of the last 3 months
+  const inc=A.tx.filter(t=>t.cat===INCOME&&t.amt>0&&recent.includes(t.month)), by={}; for(const t of inc) (by[t.key]||=[]).push(t);
+  const now=r?r.tx.filter(t=>t.cat===INCOME&&t.amt>0):[], used=new Set();
+  for(const k in by){ const L=by[k]; if(new Set(L.map(t=>t.month)).size<2) continue; const lm=L[L.length-1].month;
+    for(const t of L.filter(t=>t.month===lm)){ const want=Math.min(s+(+t.date.slice(8))-1,e);
+      const hit=now.find(x=>!used.has(x.id)&&x.key===k&&near(x.amt,t.amt,.15)&&Math.abs(x.d-want)<=6); if(hit){used.add(hit.id);continue}
+      exp.push({kind:'in',name:t.name,date:dstr(want),amt:t.amt}); } }
+  // fixed bills not yet paid this month. Bills that vary are planned at their highest recent amount.
+  for(const b of A.bills){ if(!b.active) continue; const l=b.last, a=b.steady?b.typical:Math.max(...b.tx.slice(-3).map(t=>-t.amt));
+    if(!b.period||b.cad==='monthly'){ if(l.month>=m) continue; exp.push({kind:'bill',name:b.name,date:dstr(Math.min(s+(+l.date.slice(8))-1,e)),amt:-a,varies:!b.steady}); }
+    else for(let d=Math.round(l.d+b.period); d<=e; d=Math.round(d+b.period)) if(d>=s&&d>l.d) exp.push({kind:'bill',name:b.name,date:dstr(d),amt:-a,varies:!b.steady}); }
+  exp.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
+  const full=before.filter(x=>!A.M[x].partial).slice(-8);
+  const latest=A.accounts.filter(a=>a.type!=='cash'&&A.cover[a.id]).map(a=>({name:a.name,last:dstr(A.cover[a.id][1])}));
+  return {m,today,daysLeft:Math.max(1,e-td+1),inA:r?r.income:0,inE:exp.filter(x=>x.kind==='in').reduce((x,y)=>x+y.amt,0),
+    fxA:r?r.fixed:0,fxE:-exp.filter(x=>x.kind==='bill').reduce((x,y)=>x+y.amt,0),flex:r?r.flex:0,exp,
+    hist:full.map(x=>({m:x,left:A.M[x].income-A.M[x].spent,flex:A.M[x].flex})),latest}; }
 export const SECTIONS=['months','summary','bar','rest','changes','fixed'];
 const hash=s=>{let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}return 'h:'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 export const signature=s=>s&&!s.startsWith('h:')?hash(s):s;
 // Fills in settings missing from older data. The name lives only in here, inside the encrypted data.
-export function normalize(v){ v.name||=''; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
+export function normalize(v){ v.name||=''; v.plan||={save:0}; v.views||={hide:[],first:'month'}; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
   v.layout=[...(v.layout||[]).filter(x=>SECTIONS.includes(x.id)),...SECTIONS.filter(id=>!(v.layout||[]).some(x=>x.id===id)).map(id=>({id,on:true}))];
   for(const f of v.files) f.sig=signature(f.sig); return v; }
 export const emptyVault=(name='')=>normalize({v:1,name,accounts:[],files:[],tx:[],rules:{},txCat:{},fixed:{}});
