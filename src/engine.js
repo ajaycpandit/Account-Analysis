@@ -249,11 +249,24 @@ export function identify(desc) { // -> {key,name,cat,cardpay}
 
 // ---------- adding transactions, with overlap removal ----------
 // Same account + date + amount, counted per file, is treated as the same transaction.
-export function merge(vault, acct, list, file) {
-  const have=new Map(vault.tx.map(t=>[t.id,t])), n={}; let added=0,dupes=0;
-  for (const t of list) { const k=`${acct}|${t.date}|${t.amt}`; n[k]=(n[k]||0)+1; const id=`${k}|${n[k]}`, old=have.get(id);
-    if (old) { if (!old.src.includes(file)) old.src.push(file); dupes++; }
-    else { const r={id,acct,date:t.date,amt:t.amt,desc:t.desc,src:[file]}; if (t.bc) r.bc=t.bc; vault.tx.push(r); have.set(id,r); added++; } }
+// Adds a file's transactions to an account, skipping ones already there.
+// Same amount on the same date is a duplicate. So is the same amount up to 3 days apart, when the earlier copy
+// falls inside this file's dates, or just outside them for the same merchant: banks often date a statement line and a download line differently.
+// Matching is one to one, so two real charges of the same amount are both kept.
+export function merge(vault, acct, list, file, dry) {
+  const have=new Set(vault.tx.map(t=>t.id)), pool={}, used=new Set(), n={}; let added=0,dupes=0;
+  for (const t of vault.tx) if (t.acct===acct&&!t.src.includes(file)) (pool[t.amt]||=[]).push(t);
+  const L=[...list].sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0); if (!L.length) return {added,dupes};
+  const lo=dnum(L[0].date), hi=dnum(L[L.length-1].date);
+  const pick=(t,exact)=>{ const d=dnum(t.date); let best=null,bd=9;
+    for (const x of pool[t.amt]||[]) { if (used.has(x.id)) continue; const xd=dnum(x.date), g=Math.abs(xd-d);
+      if (exact?g!==0:(g>3||((xd<lo||xd>hi)&&identify(x.desc).key!==identify(t.desc).key))) continue; if (g<bd) { best=x; bd=g; } } return best; };
+  const left=[]; for (const t of L) { const c=pick(t,true); if (c) { used.add(c.id); dupes++; if (!dry&&!c.src.includes(file)) c.src.push(file); } else left.push(t); }
+  for (const t of left) { const c=pick(t,false);
+    if (c) { used.add(c.id); dupes++; if (!dry&&!c.src.includes(file)) c.src.push(file); continue; }
+    added++; if (dry) continue;
+    const k=`${acct}|${t.date}|${t.amt}`; let i=n[k]||1; while (have.has(`${k}|${i}`)) i++; n[k]=i+1; const id=`${k}|${i}`;
+    const r={id,acct,date:t.date,amt:t.amt,desc:t.desc,src:[file]}; if (t.bc) r.bc=t.bc; vault.tx.push(r); have.add(id); }
   return {added,dupes};
 }
 export function removeFile(vault, id) {
@@ -369,15 +382,32 @@ export function reconcile(v){ const real=v.tx.filter(t=>t.acct!=='manual'), used
     used.add(h.id); if(v.txCat[t.id]&&!v.txCat[h.id]&&!v.rules[identify(h.desc).key]) v.txCat[h.id]=v.txCat[t.id]; delete v.txCat[t.id]; n++; return false; });
   return n; }
 // ---------- plan for the current month: what has happened plus what is expected ----------
+// Income that repeats from the same payer: how often, the regular amount, raises, and bonuses (deposits well above regular).
+const FREQ={weekly:[7,52,'every week'],biweekly:[14,26,'every two weeks'],semimonthly:[15.2,24,'twice a month'],monthly:[30.4,12,'once a month']};
+export function incomeStreams(A){ const by={}; for(const t of A.tx) if(t.cat===INCOME&&t.amt>0) (by[t.key]||=[]).push(t);
+  const list=[];
+  for(const L of Object.values(by)){ if(L.length<3) continue; const so=L.map(t=>t.amt).sort((a,b)=>a-b), med=so[Math.floor(so.length/2)];
+    const extra=L.filter(t=>t.amt>med*1.1+5000), reg=L.filter(t=>!extra.includes(t)); if(reg.length<3) continue;
+    const ds=reg.map(t=>t.d), g=ds.slice(1).map((d,i)=>d-ds[i]), share=(lo,hi)=>g.filter(x=>x>=lo&&x<=hi).length/g.length;
+    const dom=reg.map(t=>+t.date.slice(8)), cl=[]; for(const x of dom){ const c=cl.find(c=>Math.abs(c.v-x)<=3); if(c){c.n++;} else cl.push({v:x,n:1}); }
+    const top=cl.sort((a,b)=>b.n-a.n).slice(0,2), twoDays=top.length===2&&top[0].n+top[1].n>=dom.length*.85&&share(10,20)>=.8;
+    let freq=null; if(share(6,8)>=.8) freq='weekly'; else if(share(13,15)>=.85&&!twoDays) freq='biweekly'; else if(twoDays) freq='semimonthly'; else if(share(26,35)>=.8) freq='monthly';
+    // the regular amount now, and when it last stepped up or down
+    const a=reg.map(t=>t.amt), amount=[...a.slice(-3)].sort((x,y)=>x-y)[Math.min(1,a.slice(-3).length-1)];
+    let change=null; for(let i=a.length-1;i>0;i--){ if(!near(a[i],amount,.01)){ if(i<a.length-1&&a.slice(i+1).every(x=>near(x,amount,.01))&&Math.abs(amount-a[i])>=1000) change={from:a[i],to:amount,date:reg[i+1].date}; break; } }
+    const days=top.map(c=>c.v).sort((x,y)=>x-y), last=reg[reg.length-1];
+    const next=(s,e)=>{ const out=[]; if(freq==='semimonthly'){ for(let m=dstr(s).slice(0,7);dnum(m+'-01')<=e;m=addMonths(m,1)) for(const dd of days){ const d=Math.min(dnum(m+'-01')+dd-1,monthEnd(m)); if(d>=s&&d<=e&&d>last.d+5) out.push(d); } }
+      else if(freq==='monthly'){ for(let m=dstr(s).slice(0,7);dnum(m+'-01')<=e;m=addMonths(m,1)){ const d=Math.min(dnum(m+'-01')+(+last.date.slice(8))-1,monthEnd(m)); if(d>=s&&d<=e&&d>last.d+5) out.push(d); } }
+      else if(freq){ const p=FREQ[freq][0]; for(let d=last.d+p;d<=e;d+=p) if(d>=s) out.push(d); } return out; };
+    list.push({key:L[0].key,name:L[0].name,freq,freqText:freq?FREQ[freq][2]:'at irregular times',days,amount,perMonth:freq?amount*FREQ[freq][1]/12:null,change,extra:extra.map(t=>({date:t.date,amt:t.amt,over:t.amt-amount})),count:reg.length,last:last.date,next,small:med<10000}); }
+  list.sort((x,y)=>(y.perMonth||0)-(x.perMonth||0)); return {list}; }
 export function plan(A,today){ const m=today.slice(0,7), s=monthStart(m), e=monthEnd(m), td=dnum(today), r=A.M[m], exp=[];
   const before=A.months.filter(x=>x<m), recent=before.slice(-3);
-  // paychecks and other income seen in at least 2 of the last 3 months
-  const inc=A.tx.filter(t=>t.cat===INCOME&&t.amt>0&&recent.includes(t.month)), by={}; for(const t of inc) (by[t.key]||=[]).push(t);
+  // regular pay, projected from how often it arrives
   const now=r?r.tx.filter(t=>t.cat===INCOME&&t.amt>0):[], used=new Set();
-  for(const k in by){ const L=by[k]; if(new Set(L.map(t=>t.month)).size<2) continue; const lm=L[L.length-1].month;
-    for(const t of L.filter(t=>t.month===lm)){ const want=Math.min(s+(+t.date.slice(8))-1,e);
-      const hit=now.find(x=>!used.has(x.id)&&x.key===k&&near(x.amt,t.amt,.15)&&Math.abs(x.d-want)<=6); if(hit){used.add(hit.id);continue}
-      exp.push({kind:'in',name:t.name,date:dstr(want),amt:t.amt}); } }
+  for(const st of incomeStreams(A).list){ if(!st.freq) continue;
+    for(const d of st.next(s,e)){ const hit=now.find(x=>!used.has(x.id)&&x.key===st.key&&Math.abs(x.d-d)<=5); if(hit){used.add(hit.id);continue}
+      exp.push({kind:'in',name:st.name,date:dstr(d),amt:st.amount}); } }
   // fixed bills not yet paid this month. Bills that vary are planned at their highest recent amount.
   for(const b of A.bills){ if(!b.active) continue; const l=b.last, a=b.steady?b.typical:Math.max(...b.tx.slice(-3).map(t=>-t.amt));
     if(!b.period||b.cad==='monthly'){ if(l.month>=m) continue; exp.push({kind:'bill',name:b.name,date:dstr(Math.min(s+(+l.date.slice(8))-1,e)),amt:-a,varies:!b.steady}); }
@@ -420,6 +450,12 @@ export function calendar(A,m){ const r=A.M[m], days={}, bills={}, pay={};
   const first=(new Date(Date.UTC(+m.slice(0,4),+m.slice(5)-1,1))).getUTCDay(), early=Object.entries(bills).filter(([d])=>d<=15).flatMap(([d])=>r.tx.filter(t=>t.bill&&+t.date.slice(8)===+d)).reduce((s,t)=>s-t.amt,0), late=r.fixed-early;
   const top=Object.entries(days).map(([d,x])=>({d:+d,x,why:r.tx.filter(t=>+t.date.slice(8)===+d&&spendTx(t)).sort((p,q)=>p.amt-q.amt)[0].name})).sort((a,b)=>b.x-a.x).slice(0,3);
   return {m,days,bills,pay,end,first,win,early,late,top,partial:r.partial}; }
+// Every month's spending by category, the largest 7 categories by name and the rest as Other.
+export function byCategory(A,withFixed){ const ms=A.months, tot={}, per={};
+  for(const m of ms){ per[m]={}; for(const t of A.M[m].tx){ if(!spendTx(t)||(!withFixed&&t.bill)) continue; per[m][t.cat]=(per[m][t.cat]||0)-t.amt; tot[t.cat]=(tot[t.cat]||0)-t.amt; } }
+  const cats=Object.entries(tot).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).map(x=>x[0]), keep=cats.slice(0,cats.length>8?7:8), rest=cats.slice(keep.length);
+  const rows=ms.map(m=>{ const v=keep.map(c=>Math.max(0,per[m][c]||0)); if(rest.length) v.push(Math.max(0,rest.reduce((s,c)=>s+(per[m][c]||0),0))); return {m,v,total:v.reduce((s,x)=>s+x,0)}; });
+  return {ms,cats:rest.length?[...keep,'*other']:keep,rows,rest}; }
 export const SECTIONS=['months','summary','bar','rest','changes','fixed'];
 const hash=s=>{let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}return 'h:'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 export const signature=s=>s&&!s.startsWith('h:')?hash(s):s;
