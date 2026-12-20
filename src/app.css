@@ -52,3 +52,13 @@ input[type=range]{display:block;width:100%;padding:0;border:0;background:none;mi
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}.cal>span{text-align:center}.cd{border-radius:6px;padding:4px;min-height:58px;font-size:12px;line-height:1.2;display:flex;flex-direction:column;gap:2px}.cd b{font-size:12px}.cd.pay{outline:2px solid var(--down);outline-offset:-2px}.bd{display:block;width:7px;height:7px;border-radius:50%}
 .nw{display:flex;gap:6px;align-items:flex-end;margin-top:24px;max-width:640px}.nwc{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}.nwb{position:relative;width:26px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}.nwb i{display:block}.inc2{position:absolute;left:-6px;right:-6px;height:2px;background:var(--ink)}
 @media(max-width:560px){.vsel select{min-width:0;max-width:52vw}header .who{width:100%}}
+.more{position:relative}.mbtn{display:inline-flex!important;align-items:center;gap:6px}.mbtn.cur{background:var(--panel);font-weight:700}.mbtn svg{transition:transform .15s}.more.open .mbtn svg{transform:rotate(180deg)}
+.menu{display:none;position:absolute;top:100%;left:0;z-index:20;width:min(340px,calc(100vw - 24px));padding-top:6px}
+.menu::before{content:"";position:absolute;inset:6px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgb(16 28 50/.16);z-index:-1}
+.menu [role=menuitem]{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;margin:0}.menu [role=menuitem]:first-child{margin-top:6px}.menu [role=menuitem]:last-child{margin-bottom:6px}
+.menu [role=menuitem] b{display:block;font-weight:650}.menu [role=menuitem] span{display:block;font-size:13px;color:var(--mute);line-height:1.35}.menu [role=menuitem]:hover,.menu [role=menuitem]:focus-visible{background:var(--soft);outline-offset:-3px}.menu [role=menuitem][aria-current=page] b{color:var(--fixed)}
+.more.open .menu{display:block}@media(hover:hover) and (pointer:fine){.more:hover .menu{display:block}}
+@media(prefers-reduced-motion:reduce){.mbtn svg{transition:none}}
+.row.open .mt{margin:4px 0 0 18px;padding:0 0 10px 16px;border-left:2px solid var(--line);font-size:14px;border-top:0}.row.open .mt .mr b{font-weight:500}.row.open .mt .mr small{font-size:12px}.row.open .mh{font-size:12px;padding-top:6px}
+@media(max-width:560px){.row.open .mt{margin-left:4px;padding-left:10px}}
+.menu [role=menuitem]{white-space:normal}
