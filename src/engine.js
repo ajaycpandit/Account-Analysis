@@ -460,7 +460,7 @@ export const SECTIONS=['months','summary','bar','rest','changes','fixed'];
 const hash=s=>{let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}return 'h:'+(a>>>0).toString(36)+(b>>>0).toString(36)};
 export const signature=s=>s&&!s.startsWith('h:')?hash(s):s;
 // Fills in settings missing from older data. The name lives only in here, inside the encrypted data.
-export function normalize(v){ v.name||=''; v.plan||={save:0}; v.needs||={}; v.views||={hide:[],first:'month'}; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
+export function normalize(v){ v.name||=''; v.plan||={save:0}; v.needs||={}; v.views||={hide:[],first:'month'}; if(!v.home){ v.home={layout:'overview'}; if(v.views.first==='month') v.views.first='home'; } v.theme||='auto'; v.plan.goal??=20; v.labels||={}; v.custom||=[]; v.merged||={}; v.fixedCats||={}; v.hide||=[];
   v.layout=[...(v.layout||[]).filter(x=>SECTIONS.includes(x.id)),...SECTIONS.filter(id=>!(v.layout||[]).some(x=>x.id===id)).map(id=>({id,on:true}))];
   for(const f of v.files) f.sig=signature(f.sig); return v; }
 export const emptyVault=(name='')=>normalize({v:1,name,accounts:[],files:[],tx:[],rules:{},txCat:{},fixed:{}});
