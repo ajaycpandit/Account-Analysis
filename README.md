@@ -1,4 +1,4 @@
-# Where it went
+# Account Analysis
 
 `where-it-went.html` is the whole app: one file, no server, no accounts, no outside requests.
 
