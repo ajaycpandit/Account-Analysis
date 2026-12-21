@@ -357,6 +357,18 @@ export function analyze(v) {
 // Month comparison. Each merchant (or fixed bill) is matched between the two periods.
 // base is a month, or 'avg' for the average of the full months before mb.
 const gk=t=>t.bill?'b:'+t.bill:'m:'+t.key;
+// Whole years, merchant by merchant. Totals, not averages, so an incomplete year shows as smaller.
+export function compareYears(A,yB,yA){ const has=m=>A.M[m].tx.length>0, mB=A.months.filter(m=>m.startsWith(yB)&&has(m)), mA=A.months.filter(m=>m.startsWith(yA)&&has(m)); if(!mB.length||!mA.length) return null;
+  const collect=list=>{ const g={}; for(const m of list) for(const t of A.M[m].tx){ if(t.cat===TRANSFER||t.cat===INCOME) continue;
+      const x=g[gk(t)]||={name:t.name,cat:t.cat,fixed:!!t.bill,sum:0,n:0}; x.sum-=t.amt; if(t.amt<0) x.n++; x.cat=t.cat; } return g; };
+  const a=collect(mA), b=collect(mB), before=new Set(A.tx.filter(t=>t.month<mB[0]).map(gk));
+  const items=[...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>{ const x=a[k]||{sum:0,n:0}, y=b[k]||{sum:0,n:0}, ref=b[k]||a[k], d=y.sum-x.sum;
+    const kind=!a[k]?(before.has(k)?'back':'first'):!b[k]?'gone':Math.abs(d)<Math.max(500,Math.abs(x.sum)*.03)?'same':'changed';
+    let freq=0,price=0; if(kind==='changed'&&x.n>0&&y.n>0){ freq=(y.n-x.n)*x.sum/x.n; price=d-freq; }
+    return {k,name:ref.name,cat:ref.cat,fixed:ref.fixed,a:x.sum,an:x.n,b:y.sum,bn:y.n,d,kind,freq,price,once:false}; });
+  const groups={}; for(const it of items){ const g=groups[it.fixed?'*fixed':it.cat]||={id:it.fixed?'*fixed':it.cat,a:0,b:0,d:0,items:[]}; g.a+=it.a; g.b+=it.b; g.d+=it.d; g.items.push(it); }
+  const tot=ms=>({spent:ms.reduce((s,m)=>s+A.M[m].spent,0),fixed:ms.reduce((s,m)=>s+A.M[m].fixed,0),flex:ms.reduce((s,m)=>s+A.M[m].flex,0),income:ms.reduce((s,m)=>s+A.M[m].income,0),n:ms.length});
+  return {items,groups:Object.values(groups).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d)),A:tot(mA),B:tot(mB)}; }
 export function compare(A,mb,base){ const r=A.M[mb]; if(!r) return null;
   const ms=(base==='avg'?r.prev:[base]).filter(m=>A.M[m]&&m!==mb); if(!ms.length) return null;
   const collect=list=>{ const g={}; for(const m of list) for(const t of A.M[m].tx){ if(t.cat===TRANSFER||t.cat===INCOME) continue;
